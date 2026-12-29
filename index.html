@@ -62,6 +62,76 @@
     </footer>
   </div>
 
+  <!-- Phase 06: Interactive Hypsometer Rig Panel -->
+  <aside class="rig-panel is-hidden" id="rigPanel" role="dialog" aria-modal="false" aria-labelledby="rigTitle">
+    <div class="rig-header">
+      <div>
+        <div class="overlay-badge">FIELD INSTRUMENT</div>
+        <h2 class="rig-title" id="rigTitle">Hypsometer Rig</h2>
+      </div>
+      <button id="rigCloseBtn" type="button" class="btn btn-icon" aria-label="Close Hypsometer Rig">&times;</button>
+    </div>
+
+    <div class="rig-body">
+      <!-- Barometric Tube -->
+      <div class="tube-section">
+        <div class="tube-frame" aria-label="Barometric tube">
+          <div class="tube-scale">
+            <span>100°C</span>
+            <span>75°C</span>
+            <span>50°C</span>
+            <span>25°C</span>
+            <span>0°C</span>
+          </div>
+          <div class="tube-glass">
+            <div class="tube-target-band" title="Target boiling zone"></div>
+            <div class="tube-mercury" id="rigMercury"></div>
+          </div>
+        </div>
+        <div class="tube-readout">
+          <span class="label">Tube</span>
+          <strong id="rigTempReadout">22°C</strong>
+          <span class="mini-status" id="rigTubeStatus">COLD</span>
+        </div>
+      </div>
+
+      <!-- Controls -->
+      <div class="rig-controls">
+        <div class="control-group">
+          <div class="control-head">
+            <label for="rigHeatSlider">Heat Control</label>
+            <span class="mini-status" id="rigHeatStatus">LOW</span>
+          </div>
+          <input type="range" id="rigHeatSlider" min="0" max="100" value="15" />
+          <div class="control-meta">Target boiling zone: <strong>72–88%</strong></div>
+        </div>
+
+        <div class="control-group">
+          <div class="control-head">
+            <label for="rigAlignSlider">Alignment Guide</label>
+            <span class="mini-status" id="rigAlignStatus">MISALIGNED</span>
+          </div>
+          <div class="align-track">
+            <div class="align-target-zone"></div>
+            <input type="range" id="rigAlignSlider" min="0" max="100" value="20" />
+          </div>
+          <div class="control-meta">Center level bubble inside green zone (<strong>42–58%</strong>)</div>
+        </div>
+
+        <div class="control-group">
+          <div class="control-head">
+            <span>Measurement Control</span>
+            <span class="mini-status" id="rigMeasureStatus">LOCKED</span>
+          </div>
+          <button id="rigMeasureBtn" type="button" class="btn btn-primary btn-full" disabled>
+            Take Measurement
+          </button>
+          <div class="control-meta" id="rigHint">Stabilize tube heat &amp; align level to measure.</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
   <!-- State Overlay (Title / Paused / Level Complete / Game Over / Victory) -->
   <div class="state-overlay" id="stateOverlay" role="dialog" aria-modal="true" aria-labelledby="overlayTitle">
     <div class="overlay-card">

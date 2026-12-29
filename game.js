@@ -594,7 +594,115 @@
     overlayDesc: document.getElementById('overlayDesc'),
     overlayPrimaryBtn: document.getElementById('overlayPrimaryBtn'),
     overlaySecondaryBtn: document.getElementById('overlaySecondaryBtn'),
+    rigPanel: document.getElementById('rigPanel'),
+    rigCloseBtn: document.getElementById('rigCloseBtn'),
+    rigMercury: document.getElementById('rigMercury'),
+    rigTempReadout: document.getElementById('rigTempReadout'),
+    rigTubeStatus: document.getElementById('rigTubeStatus'),
+    rigHeatSlider: document.getElementById('rigHeatSlider'),
+    rigHeatStatus: document.getElementById('rigHeatStatus'),
+    rigAlignSlider: document.getElementById('rigAlignSlider'),
+    rigAlignStatus: document.getElementById('rigAlignStatus'),
+    rigMeasureStatus: document.getElementById('rigMeasureStatus'),
+    rigMeasureBtn: document.getElementById('rigMeasureBtn'),
+    rigHint: document.getElementById('rigHint'),
   };
+
+  // --- Phase 06: Interactive Hypsometer Rig State ---
+  const rigState = {
+    open: false,
+    heat: 15,
+    align: 20,
+    measured: false,
+  };
+
+  function setRigPanelOpen(isOpen) {
+    rigState.open = isOpen;
+    if (hud.rigPanel) hud.rigPanel.classList.toggle('is-hidden', !isOpen);
+    if (isOpen) updateRigUI();
+  }
+
+  function updateRigUI() {
+    if (!hud.rigPanel) return;
+    const heat = rigState.heat;
+    const align = rigState.align;
+
+    // Barometric tube level (0–100°C)
+    if (hud.rigMercury) {
+      hud.rigMercury.style.height = `${Math.max(4, Math.min(96, heat))}%`;
+      hud.rigMercury.classList.toggle('is-boiling', heat >= 72 && heat <= 88);
+      hud.rigMercury.classList.toggle('is-overheat', heat > 88);
+    }
+    if (hud.rigTempReadout) hud.rigTempReadout.textContent = `${Math.round(heat)}°C`;
+
+    // Heat / Tube status
+    const tubeBoiling = heat >= 72 && heat <= 88;
+    const tubeOver = heat > 88;
+    if (hud.rigTubeStatus && hud.rigHeatStatus) {
+      hud.rigTubeStatus.className = 'mini-status';
+      hud.rigHeatStatus.className = 'mini-status';
+      if (tubeBoiling) {
+        hud.rigTubeStatus.textContent = 'BOILING';
+        hud.rigTubeStatus.classList.add('is-good');
+        hud.rigHeatStatus.textContent = 'OPTIMAL';
+        hud.rigHeatStatus.classList.add('is-good');
+      } else if (tubeOver) {
+        hud.rigTubeStatus.textContent = 'OVERHEAT';
+        hud.rigTubeStatus.classList.add('is-bad');
+        hud.rigHeatStatus.textContent = 'TOO HIGH';
+        hud.rigHeatStatus.classList.add('is-bad');
+      } else if (heat >= 40) {
+        hud.rigTubeStatus.textContent = 'WARMING';
+        hud.rigTubeStatus.classList.add('is-warn');
+        hud.rigHeatStatus.textContent = 'MEDIUM';
+        hud.rigHeatStatus.classList.add('is-warn');
+      } else {
+        hud.rigTubeStatus.textContent = 'COLD';
+        hud.rigHeatStatus.textContent = 'LOW';
+      }
+    }
+
+    // Alignment status
+    const isAligned = align >= 42 && align <= 58;
+    const isClose = align >= 30 && align <= 70;
+    if (hud.rigAlignStatus) {
+      hud.rigAlignStatus.className = 'mini-status';
+      if (isAligned) {
+        hud.rigAlignStatus.textContent = 'ALIGNED';
+        hud.rigAlignStatus.classList.add('is-good');
+      } else if (isClose) {
+        hud.rigAlignStatus.textContent = 'CLOSE';
+        hud.rigAlignStatus.classList.add('is-warn');
+      } else {
+        hud.rigAlignStatus.textContent = 'MISALIGNED';
+        hud.rigAlignStatus.classList.add('is-bad');
+      }
+    }
+
+    // Measurement control status
+    const canMeasure = tubeBoiling && isAligned;
+    if (hud.rigMeasureStatus && hud.rigMeasureBtn && hud.rigHint) {
+      hud.rigMeasureStatus.className = 'mini-status';
+      if (rigState.measured) {
+        hud.rigMeasureStatus.textContent = 'MEASURED';
+        hud.rigMeasureStatus.classList.add('is-good');
+        hud.rigMeasureBtn.disabled = true;
+        hud.rigMeasureBtn.textContent = 'Measurement Recorded';
+        hud.rigHint.textContent = `Elevation calibrated: ${state.elevationTarget} m.`;
+      } else if (canMeasure) {
+        hud.rigMeasureStatus.textContent = 'READY';
+        hud.rigMeasureStatus.classList.add('is-good');
+        hud.rigMeasureBtn.disabled = false;
+        hud.rigMeasureBtn.textContent = 'Take Measurement';
+        hud.rigHint.textContent = 'Tube boiling and level aligned. Ready to record!';
+      } else {
+        hud.rigMeasureStatus.textContent = 'LOCKED';
+        hud.rigMeasureBtn.disabled = true;
+        hud.rigMeasureBtn.textContent = 'Take Measurement';
+        hud.rigHint.textContent = 'Stabilize tube heat (72–88%) & align level (42–58%).';
+      }
+    }
+  }
 
   // --- Level Definitions ---
   const rig = new Rig({ x: 0.13, y: 0.84 });
@@ -615,6 +723,12 @@
     state.timeLimit = lvl === 1 ? 90 : 75;
     state.phase = 'INIT';
     state.failReason = '';
+    rigState.heat = 15;
+    rigState.align = 20;
+    rigState.measured = false;
+    if (hud.rigHeatSlider) hud.rigHeatSlider.value = '15';
+    if (hud.rigAlignSlider) hud.rigAlignSlider.value = '20';
+    setRigPanelOpen(false);
     player.reset();
 
     platforms = [
@@ -833,8 +947,8 @@
         playTone(880, 0.2, 0.07);
       }
     } else {
-      state.tubeReadiness = Math.min(100, state.tubeReadiness + 15);
-      lastInteractMsg = 'Rig Pinged (+15% Tube)';
+      setRigPanelOpen(true);
+      lastInteractMsg = 'Hypsometer Rig Opened';
       playTone(600, 0.1, 0.06);
     }
     lastInteractTimer = 1.8;
@@ -893,6 +1007,35 @@
     hud.overlaySecondaryBtn?.addEventListener('click', () => {
       loadLevel(state.level);
       setMode(GAME_STATES.PLAYING);
+    });
+
+    // Hypsometer Rig UI controls
+    hud.rigCloseBtn?.addEventListener('click', () => setRigPanelOpen(false));
+    hud.rigHeatSlider?.addEventListener('input', (e) => {
+      rigState.heat = Number(e.target.value);
+      state.tubeReadiness = Math.round(rigState.heat);
+      updateRigUI();
+      updateHUD();
+    });
+    hud.rigAlignSlider?.addEventListener('input', (e) => {
+      rigState.align = Number(e.target.value);
+      const distFromCenter = Math.abs(rigState.align - 50);
+      state.alignment = Math.max(0, Math.round(100 - distFromCenter * 2));
+      updateRigUI();
+      updateHUD();
+    });
+    hud.rigMeasureBtn?.addEventListener('click', () => {
+      if (rigState.measured) return;
+      rigState.measured = true;
+      state.elevation = state.elevationTarget;
+      state.tubeReadiness = 100;
+      state.alignment = 100;
+      state.phase = 'MEASURED';
+      lastInteractMsg = 'Hypsometer Reading Recorded!';
+      lastInteractTimer = 2.0;
+      playTone(880, 0.18, 0.07);
+      updateRigUI();
+      updateHUD();
     });
 
     window.addEventListener('keydown', (e) => {
