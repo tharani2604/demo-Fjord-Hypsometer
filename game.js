@@ -320,14 +320,14 @@
       this.cycleTime = 6.0; // 1.6s warning, 4.4s slow drift
     }
 
-    update(t) {
+    update(dt, t) {
       const local = (t + this.driftX) % this.cycleTime;
       if (local < 1.6) {
         // Warning window before calving movement
         this.warning = true;
       } else {
         this.warning = false;
-        this.phaseOffset += (1 / 60) * this.driftSpeed * 0.65;
+        this.phaseOffset += dt * this.driftSpeed * 0.65;
         this.x = this.baseX + Math.sin(this.phaseOffset) * this.driftAmp;
       }
     }
@@ -1245,6 +1245,7 @@
         : `Success: Calibration Complete (${state.elevation} m)`;
       lastInteractTimer = 2.2;
       if (hud.rigHint) hud.rigHint.textContent = lastInteractMsg;
+      spawnMeasureBurst(player.x * width, player.y * height - 16, '#6ee7b7', 18);
 
       if (syncedCount === shaftMarkers.length) {
         rigState.measured = true;
@@ -1482,7 +1483,7 @@
       return;
     }
 
-    for (const berg of icebergs) berg.update(time);
+    for (const berg of icebergs) berg.update(dt, time);
     updateTubeHeating(dt);
     updateTutorial();
     if (rigState.open) updateRigUI();
@@ -1514,6 +1515,45 @@
     }
 
     updateHUD();
+  }
+
+  // --- Phase 15: Lightweight Measurement Spark Particles ---
+  const particles = [];
+  function spawnMeasureBurst(x, y, color = '#6ee7b7', count = 16) {
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + Math.random() * 0.35;
+      const spd = 45 + Math.random() * 95;
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 20,
+        life: 0.55 + Math.random() * 0.35,
+        maxLife: 0.9,
+        r: 2 + Math.random() * 2.5,
+        color,
+      });
+    }
+  }
+
+  function updateAndDrawParticles(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        particles.splice(i, 1);
+        continue;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 90 * dt;
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
   }
 
   // --- Phase 08: Subtle Steam (Expansion) & Frost (Contraction) Effects ---
@@ -1578,6 +1618,7 @@
     player.draw(ctx, time, getNearbyInteractable(), lastInteractMsg, lastInteractTimer);
     drawFog(isPaused ? 0 : dt);
     updateAndDrawSnow(isPaused ? 0 : dt);
+    updateAndDrawParticles(isPaused ? 0 : dt);
     drawPhaseEffects();
 
     requestAnimationFrame(frame);
