@@ -315,27 +315,61 @@
       this.driftX = driftX;
       this.driftAmp = driftAmp;
       this.driftSpeed = driftSpeed;
+      this.phaseOffset = 0;
+      this.warning = false;
+      this.cycleTime = 6.0; // 1.6s warning, 4.4s slow drift
     }
 
     update(t) {
-      this.x = this.baseX + Math.sin(t * this.driftSpeed + this.driftX) * this.driftAmp;
+      const local = (t + this.driftX) % this.cycleTime;
+      if (local < 1.6) {
+        // Warning window before calving movement
+        this.warning = true;
+      } else {
+        this.warning = false;
+        this.phaseOffset += (1 / 60) * this.driftSpeed * 0.65;
+        this.x = this.baseX + Math.sin(this.phaseOffset) * this.driftAmp;
+      }
     }
 
     hits(px, py, playerRadius) {
+      // Fair, slightly forgiving hitbox
       const hx = width * this.x;
       const hy = height * this.y;
-      return Math.hypot(px - hx, py - hy) < this.radius * 0.72 + playerRadius * 0.7;
+      return Math.hypot(px - hx, py - hy) < this.radius * 0.58 + playerRadius * 0.58;
     }
 
     draw(context, t, index) {
       const hx = width * this.x;
       const hy = height * this.y + Math.sin(t * 1.8 + index) * 2.5;
-      const pulse = 0.5 + 0.5 * Math.sin(t * 5 + index * 2);
+      const pulse = 0.5 + 0.5 * Math.sin(t * 6 + index * 2);
+
+      // Telegraph lane when warning is active before movement
+      if (this.warning && this.driftAmp > 0) {
+        const laneW = width * this.driftAmp * 2;
+        context.save();
+        context.strokeStyle = `rgba(251, 191, 36, ${(0.35 + pulse * 0.4).toFixed(3)})`;
+        context.lineWidth = 2;
+        context.setLineDash([6, 6]);
+        context.beginPath();
+        context.moveTo(width * this.baseX - laneW / 2, hy);
+        context.lineTo(width * this.baseX + laneW / 2, hy);
+        context.stroke();
+        context.setLineDash([]);
+
+        context.fillStyle = '#fcd34d';
+        context.font = '700 10px system-ui, -apple-system, sans-serif';
+        context.textAlign = 'center';
+        context.textBaseline = 'bottom';
+        context.fillText('! CALVING', hx, hy - this.radius - 10);
+        context.restore();
+      }
 
       // Danger aura
       const glow = context.createRadialGradient(hx, hy, 2, hx, hy, this.radius + 14);
-      glow.addColorStop(0, `rgba(244, 63, 94, ${(0.3 + pulse * 0.25).toFixed(3)})`);
-      glow.addColorStop(1, 'rgba(244, 63, 94, 0)');
+      const auraColor = this.warning ? '245, 158, 11' : '244, 63, 94';
+      glow.addColorStop(0, `rgba(${auraColor}, ${(0.28 + pulse * 0.25).toFixed(3)})`);
+      glow.addColorStop(1, `rgba(${auraColor}, 0)`);
       context.fillStyle = glow;
       context.beginPath();
       context.arc(hx, hy, this.radius + 14, 0, Math.PI * 2);
@@ -883,9 +917,9 @@
         new ShaftMarker({ x: 0.74, y: 0.62, label: 'M3' }),
       ];
       icebergs = [
-        new Iceberg({ x: 0.36, y: 0.62, radius: 20, driftAmp: 0.035, driftSpeed: 1.8, driftX: 0.4 }),
-        new Iceberg({ x: 0.56, y: 0.66, radius: 22, driftAmp: 0.03, driftSpeed: 2.1, driftX: 1.7 }),
-        new Iceberg({ x: 0.70, y: 0.72, radius: 19, driftAmp: 0.025, driftSpeed: 1.9, driftX: 2.6 }),
+        // Two slow, predictable calving icebergs with clear safe waiting areas
+        new Iceberg({ x: 0.40, y: 0.64, radius: 19, driftAmp: 0.032, driftSpeed: 1.15, driftX: 0.0 }),
+        new Iceberg({ x: 0.64, y: 0.72, radius: 20, driftAmp: 0.036, driftSpeed: 1.05, driftX: 2.8 }),
       ];
       exitGate = new ExitGate({ x: 0.80, y: 0.54 });
     }
@@ -986,7 +1020,7 @@
     } else if (state.mode === GAME_STATES.GAME_OVER) {
       hud.overlayBadge.textContent = 'MISSION FAILED';
       hud.overlayTitle.textContent = 'Game Over';
-      hud.overlayDesc.textContent = state.failReason || 'You struck a drifting iceberg.';
+      hud.overlayDesc.textContent = `${state.failReason || 'You struck a drifting iceberg.'} Use the safe waiting zones, then click Retry Level to try again.`;
       hud.overlayPrimaryBtn.textContent = 'Retry Level';
     } else if (state.mode === GAME_STATES.VICTORY) {
       hud.overlayBadge.textContent = 'EXPEDITION COMPLETE';
