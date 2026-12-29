@@ -976,6 +976,11 @@
 
   function setMode(nextMode) {
     state.mode = nextMode;
+    if (nextMode !== GAME_STATES.PLAYING) {
+      // Prevent stuck movement keys & stale rig panel across state transitions
+      for (const k of Object.keys(keys)) keys[k] = false;
+      setRigPanelOpen(false);
+    }
     switch (nextMode) {
       case GAME_STATES.TITLE:
         state.status = 'READY';
