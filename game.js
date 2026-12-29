@@ -608,6 +608,15 @@
     rigHint: document.getElementById('rigHint'),
   };
 
+  // --- Phase 08: Predictable Temperature Phases ---
+  const TEMP_PHASE_DURATION = 12; // seconds per phase
+  function getTempPhase(elapsed) {
+    return Math.floor(elapsed / TEMP_PHASE_DURATION) % 2 === 0 ? 'EXPANSION' : 'CONTRACTION';
+  }
+  function getRequiredTempPhase() {
+    return state.level === 1 ? 'EXPANSION' : 'CONTRACTION';
+  }
+
   // --- Phase 06 & 07: Interactive Hypsometer Rig State ---
   const TUBE_READY_MIN = 72;
   const TUBE_READY_MAX = 88;
@@ -625,10 +634,11 @@
 
   function updateTubeHeating(dt) {
     if (rigState.measured) return;
-    // Burner heat drives tube readiness over time; low heat cools back toward ambient (15%)
+    // Ambient thermal drift based on predictable Expansion / Contraction phase
+    const phaseDrift = state.phase === 'EXPANSION' ? 2.2 : -2.6;
     const targetTemp = Math.max(15, rigState.heat);
     const rate = targetTemp > state.tubeReadiness ? 0.55 : 0.25;
-    state.tubeReadiness += (targetTemp - state.tubeReadiness) * Math.min(1, rate * dt * 2.2);
+    state.tubeReadiness += (targetTemp - state.tubeReadiness) * Math.min(1, rate * dt * 2.2) + phaseDrift * dt;
     state.tubeReadiness = Math.max(0, Math.min(100, state.tubeReadiness));
 
     if (state.tubeReadiness < TUBE_READY_MIN) {
@@ -703,8 +713,10 @@
       }
     }
 
-    // Measurement control status
-    const canMeasure = tubeBoiling && isAligned;
+    // Measurement control status (requires tube in range + aligned + required temperature phase)
+    const requiredPhase = getRequiredTempPhase();
+    const phaseMatches = state.phase === requiredPhase;
+    const canMeasure = tubeBoiling && isAligned && phaseMatches;
     if (hud.rigMeasureStatus && hud.rigMeasureBtn && hud.rigHint) {
       hud.rigMeasureStatus.className = 'mini-status';
       if (rigState.measured) {
@@ -718,7 +730,7 @@
         hud.rigMeasureStatus.classList.add('is-good');
         hud.rigMeasureBtn.disabled = false;
         hud.rigMeasureBtn.textContent = 'Take Measurement';
-        hud.rigHint.textContent = 'Tube ready (72–88%) and aligned. Ready to record!';
+        hud.rigHint.textContent = `${requiredPhase} active, tube ready & aligned!`;
       } else {
         hud.rigMeasureStatus.textContent = 'NOT READY';
         hud.rigMeasureStatus.classList.add('is-warn');
@@ -726,7 +738,9 @@
         hud.rigMeasureBtn.textContent = 'Take Measurement';
         hud.rigHint.textContent = !tubeBoiling
           ? rigState.tubeFeedback
-          : 'Align level inside green zone (42–58%).';
+          : !isAligned
+            ? 'Align level inside green zone (42–58%).'
+            : `Wait for ${requiredPhase} phase to measure.`;
       }
     }
   }
@@ -1276,7 +1290,9 @@
     if (state.mode !== GAME_STATES.PLAYING) return;
 
     state.elapsed += dt;
-    state.temperature = (state.level === 1 ? -18.4 : -24.0) - (state.elapsed / state.timeLimit) * 3.5 + Math.sin(time * 1.4) * 0.2;
+    state.phase = getTempPhase(state.elapsed);
+    const phaseTempOffset = state.phase === 'EXPANSION' ? 1.8 : -2.2;
+    state.temperature = (state.level === 1 ? -18.4 : -24.0) + phaseTempOffset - (state.elapsed / state.timeLimit) * 3.0 + Math.sin(time * 1.4) * 0.2;
 
     if (state.elapsed >= state.timeLimit) {
       state.failReason = 'Thermal timer expired before reaching the exit.';
@@ -1318,6 +1334,43 @@
     updateHUD();
   }
 
+  // --- Phase 08: Subtle Steam (Expansion) & Frost (Contraction) Effects ---
+  function drawPhaseEffects() {
+    if (state.mode !== GAME_STATES.PLAYING) return;
+
+    if (state.phase === 'EXPANSION') {
+      // Soft rising steam wisps near the hypsometer rig
+      const base = rig.getBasePos();
+      ctx.save();
+      for (let i = 0; i < 6; i++) {
+        const cycle = (time * 0.55 + i * 0.17) % 1;
+        const sx = base.x + 42 + Math.sin(time * 1.8 + i * 2.1) * 14;
+        const sy = base.y - 12 - cycle * 95;
+        const r = 10 + cycle * 22;
+        ctx.fillStyle = `rgba(224, 242, 254, ${((1 - cycle) * 0.16).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if (state.phase === 'CONTRACTION') {
+      // Subtle icy frost vignette around canvas edges
+      const pulse = 0.18 + 0.08 * Math.sin(time * 2.4);
+      const grad = ctx.createRadialGradient(
+        width / 2,
+        height / 2,
+        Math.min(width, height) * 0.28,
+        width / 2,
+        height / 2,
+        Math.max(width, height) * 0.65
+      );
+      grad.addColorStop(0, 'rgba(165, 243, 252, 0)');
+      grad.addColorStop(1, `rgba(103, 232, 249, ${pulse.toFixed(3)})`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
+    }
+  }
+
   // --- Main Loop ---
   function frame(timestamp) {
     if (!lastTimestamp) lastTimestamp = timestamp;
@@ -1342,6 +1395,7 @@
     player.draw(ctx, time, getNearbyInteractable(), lastInteractMsg, lastInteractTimer);
     drawFog(isPaused ? 0 : dt);
     updateAndDrawSnow(isPaused ? 0 : dt);
+    drawPhaseEffects();
 
     requestAnimationFrame(frame);
   }
