@@ -151,6 +151,16 @@
     state.alignment = 0;
     state.elapsed = 0;
     state.status = 'READY';
+    player.x = 0.22;
+    player.y = 0.62;
+    player.vx = 0;
+    player.vy = 0;
+    player.facing = 1;
+    player.walkPhase = 0;
+    player.moving = false;
+    player.interactFlash = 0;
+    lastInteractMsg = '';
+    lastInteractTimer = 0;
     playTone(400, 0.09, 0.05);
     updateHUD();
   }
@@ -187,6 +197,167 @@
     }
 
     updateHUD();
+  }
+
+  // --- Phase 04: Player Physics, Input, Collisions & Interaction ---
+  const keys = Object.create(null);
+  const player = {
+    x: 0.22, // normalized x
+    y: 0.62, // normalized y
+    vx: 0,
+    vy: 0,
+    radius: 14,
+    facing: 1, // 1 = right, -1 = left
+    walkPhase: 0,
+    moving: false,
+    interactFlash: 0,
+  };
+
+  let lastInteractMsg = '';
+  let lastInteractTimer = 0;
+
+  function getSolidObstacles() {
+    // World-space solid circles for collision blocking
+    const shelfY = height * 0.84;
+    const baseX = width * 0.13;
+    const baseY = shelfY - 12;
+    return [
+      { x: baseX, y: baseY - 6, r: 28, name: 'Research Tent' },
+      { x: baseX - 40, y: baseY - 6, r: 12, name: 'Supply Crate' },
+      { x: baseX + 46, y: baseY, r: 10, name: 'Comm Mast' },
+    ];
+  }
+
+  function getNearbyInteractable() {
+    const px = player.x * width;
+    const py = player.y * height;
+    const maxDist = 72;
+
+    // Check markers
+    for (let i = 0; i < markers.length; i++) {
+      const m = markers[i];
+      const mx = m.x * width;
+      const my = m.y * height;
+      const dist = Math.hypot(px - mx, py - my);
+      if (dist <= maxDist) {
+        return { kind: 'marker', index: i, x: mx, y: my, label: `Marker ${m.label}` };
+      }
+    }
+
+    // Check research station antenna mast
+    const mastX = width * 0.13 + 46;
+    const mastY = height * 0.84 - 12;
+    if (Math.hypot(px - mastX, py - mastY) <= maxDist + 16) {
+      return { kind: 'station', x: mastX, y: mastY, label: 'Comm Beacon' };
+    }
+
+    return null;
+  }
+
+  function triggerInteract() {
+    if (state.paused) return;
+    const target = getNearbyInteractable();
+    if (!target) {
+      lastInteractMsg = 'No target nearby';
+      lastInteractTimer = 1.1;
+      return;
+    }
+
+    player.interactFlash = 0.45;
+    if (target.kind === 'marker') {
+      state.alignment = Math.min(100, state.alignment + 18);
+      state.tubeReadiness = Math.min(100, state.tubeReadiness + 12);
+      state.elevation = Math.min(state.elevationTarget, state.elevation + 35);
+      lastInteractMsg = `Synced ${target.label}`;
+      playTone(720, 0.12, 0.06);
+    } else {
+      state.tubeReadiness = Math.min(100, state.tubeReadiness + 15);
+      lastInteractMsg = `Pinged ${target.label}`;
+      playTone(600, 0.1, 0.06);
+    }
+    lastInteractTimer = 1.8;
+    updateHUD();
+  }
+
+  function updatePlayer(dt) {
+    if (player.interactFlash > 0) player.interactFlash = Math.max(0, player.interactFlash - dt);
+    if (lastInteractTimer > 0) lastInteractTimer = Math.max(0, lastInteractTimer - dt);
+
+    let ix = 0;
+    let iy = 0;
+    if (keys['KeyA'] || keys['ArrowLeft']) ix -= 1;
+    if (keys['KeyD'] || keys['ArrowRight']) ix += 1;
+    if (keys['KeyW'] || keys['ArrowUp']) iy -= 1;
+    if (keys['KeyS'] || keys['ArrowDown']) iy += 1;
+
+    if (ix !== 0 && iy !== 0) {
+      const inv = 1 / Math.SQRT2;
+      ix *= inv;
+      iy *= inv;
+    }
+
+    const speed = 190; // px/s
+    const accel = 12;
+    const targetVx = ix * speed;
+    const targetVy = iy * speed;
+    player.vx += (targetVx - player.vx) * Math.min(1, accel * dt);
+    player.vy += (targetVy - player.vy) * Math.min(1, accel * dt);
+
+    const speedMag = Math.hypot(player.vx, player.vy);
+    player.moving = speedMag > 8;
+    if (Math.abs(player.vx) > 6) player.facing = player.vx > 0 ? 1 : -1;
+    if (player.moving) {
+      player.walkPhase += dt * (speedMag * 0.065);
+    } else {
+      player.walkPhase = 0;
+    }
+
+    // Proposed world position
+    let nx = player.x * width + player.vx * dt;
+    let ny = player.y * height + player.vy * dt;
+
+    // Clamp to navigable fjord area (blocked by framing cliffs & horizon)
+    const minX = width * 0.16 + player.radius;
+    const maxX = width * 0.84 - player.radius;
+    const minY = height * 0.49;
+    const maxY = height * 0.89;
+    nx = Math.max(minX, Math.min(maxX, nx));
+    ny = Math.max(minY, Math.min(maxY, ny));
+
+    // Resolve collisions against solid objects
+    const solids = getSolidObstacles();
+    for (const s of solids) {
+      const dx = nx - s.x;
+      const dy = ny - s.y;
+      const dist = Math.hypot(dx, dy);
+      const minDist = player.radius + s.r;
+      if (dist < minDist && dist > 0.0001) {
+        const push = (minDist - dist) / dist;
+        nx += dx * push;
+        ny += dy * push;
+      }
+    }
+
+    player.x = nx / Math.max(width, 1);
+    player.y = ny / Math.max(height, 1);
+  }
+
+  function bindInput() {
+    window.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+      if (e.code === 'KeyE') {
+        triggerInteract();
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+    });
+    window.addEventListener('blur', () => {
+      for (const k of Object.keys(keys)) keys[k] = false;
+    });
+    canvas.addEventListener('mousedown', (e) => {
+      if (e.button === 0) triggerInteract();
+    });
   }
 
   // Snowflakes pool
@@ -729,55 +900,103 @@
     }
   }
 
-  // --- Layer 8: High-Contrast Player Character ---
+  // --- Layer 8: High-Contrast Animated Player Character ---
   function drawPlayer() {
-    // Positioned cleanly on the first glacier floe so player stays unmistakably visible
-    const floe = glacierFloes[0];
-    const bob = Math.sin(time * 1.15 + floe.bobOffset) * 3.5;
-    const px = width * floe.x;
-    const py = height * floe.y + bob - 6;
+    const px = player.x * width;
+    const py = player.y * height;
+    const bob = player.moving
+      ? Math.abs(Math.sin(player.walkPhase)) * -4.5
+      : Math.sin(time * 2.4) * 1.4;
+    const stride = player.moving ? Math.sin(player.walkPhase) * 4.5 : 0;
 
     // Ground shadow
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.38)';
     ctx.beginPath();
     ctx.ellipse(px, py + 4, 13, 4.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
+    // Interact flash ring
+    if (player.interactFlash > 0) {
+      const f = player.interactFlash / 0.45;
+      ctx.strokeStyle = `rgba(103, 232, 249, ${(f * 0.9).toFixed(3)})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(px, py - 14, 18 + (1 - f) * 34, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     // Subtle rim light around player for readability
-    const aura = ctx.createRadialGradient(px, py - 14, 4, px, py - 14, 30);
-    aura.addColorStop(0, 'rgba(251, 146, 60, 0.35)');
+    const aura = ctx.createRadialGradient(px, py - 14 + bob, 4, px, py - 14 + bob, 32);
+    aura.addColorStop(0, 'rgba(251, 146, 60, 0.38)');
     aura.addColorStop(1, 'rgba(251, 146, 60, 0)');
     ctx.fillStyle = aura;
     ctx.beginPath();
-    ctx.arc(px, py - 14, 30, 0, Math.PI * 2);
+    ctx.arc(px, py - 14 + bob, 32, 0, Math.PI * 2);
     ctx.fill();
 
-    // Legs / boots
+    ctx.save();
+    ctx.translate(px, py + bob);
+
+    // Legs / boots with stride
     ctx.fillStyle = '#0f172a';
-    ctx.fillRect(px - 6, py - 6, 4.5, 9);
-    ctx.fillRect(px + 1.5, py - 6, 4.5, 9);
+    ctx.fillRect(-6 + stride * 0.6, -6, 4.5, 9);
+    ctx.fillRect(1.5 - stride * 0.6, -6, 4.5, 9);
 
     // Parka body (high-contrast arctic orange)
     ctx.fillStyle = '#f97316';
     ctx.strokeStyle = '#ffedd5';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(px - 9, py - 24, 18, 19, 5);
+    ctx.roundRect(-9, -24, 18, 19, 5);
     ctx.fill();
     ctx.stroke();
 
     // Helmet / hood
     ctx.fillStyle = '#ea580c';
     ctx.beginPath();
-    ctx.arc(px, py - 29, 7.5, 0, Math.PI * 2);
+    ctx.arc(0, -29, 7.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Visor
+    // Visor oriented to facing direction
     ctx.fillStyle = '#38bdf8';
+    const visorX = player.facing > 0 ? -1.5 : -7;
     ctx.beginPath();
-    ctx.roundRect(px - 3.5, py - 32, 8.5, 5, 2);
+    ctx.roundRect(visorX, -32, 8.5, 5, 2);
     ctx.fill();
+
+    ctx.restore();
+
+    // Nearby interact prompt
+    const nearby = getNearbyInteractable();
+    if (nearby && !state.paused) {
+      const label = `[E / Click] ${nearby.label}`;
+      ctx.font = '600 11px system-ui, -apple-system, sans-serif';
+      const tw = ctx.measureText(label).width;
+      const bw = tw + 16;
+      const bh = 22;
+      const bx = px - bw / 2;
+      const by = py - 58;
+
+      ctx.fillStyle = 'rgba(6, 20, 36, 0.85)';
+      ctx.strokeStyle = 'rgba(103, 232, 249, 0.7)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, bh, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ecfeff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, px, by + bh / 2);
+    } else if (lastInteractTimer > 0 && lastInteractMsg) {
+      ctx.font = '600 11px system-ui, -apple-system, sans-serif';
+      ctx.fillStyle = `rgba(165, 243, 252, ${Math.min(1, lastInteractTimer).toFixed(3)})`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(lastInteractMsg, px, py - 46);
+    }
   }
 
   // --- Layer 9: Drifting Fog & Snowfall ---
@@ -830,6 +1049,7 @@
     if (!state.paused) {
       time += dt;
       updateSimulation(dt);
+      updatePlayer(dt);
     }
 
     drawSky();
@@ -850,7 +1070,8 @@
   window.addEventListener('resize', resize);
   resize();
   bindControls();
+  bindInput();
   updateHUD();
-  console.info('Phase 03: Scene, HUD, and controls initialized.');
+  console.info('Phase 04: Player controls and interaction initialized.');
   requestAnimationFrame(frame);
 })();
