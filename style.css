@@ -218,6 +218,68 @@ body {
   color: #fecdd3;
 }
 
+/* State Overlay Modal */
+.state-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(4, 11, 24, 0.56);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  z-index: 20;
+  transition: opacity 180ms ease;
+}
+
+.state-overlay.is-hidden {
+  display: none;
+}
+
+.overlay-card {
+  width: min(420px, 100%);
+  text-align: center;
+  padding: 24px 26px;
+  border-radius: 14px;
+  background: rgba(6, 20, 36, 0.88);
+  border: 1px solid rgba(103, 232, 249, 0.4);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+}
+
+.overlay-badge {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #67e8f9;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(34, 211, 238, 0.14);
+  border: 1px solid rgba(34, 211, 238, 0.38);
+  margin-bottom: 10px;
+}
+
+.overlay-title {
+  font-size: 26px;
+  font-weight: 800;
+  color: #f0f9ff;
+  margin-bottom: 8px;
+}
+
+.overlay-desc {
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgba(186, 230, 253, 0.86);
+  margin-bottom: 18px;
+}
+
+.overlay-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
 @media (max-width: 720px) {
   .hud {
     padding: 8px;
