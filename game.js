@@ -1531,6 +1531,7 @@
   // --- Phase 15: Lightweight Measurement Spark Particles ---
   const particles = [];
   function spawnMeasureBurst(x, y, color = '#6ee7b7', count = 16) {
+    if (particles.length > 60) particles.splice(0, particles.length - 60);
     for (let i = 0; i < count; i++) {
       const ang = (Math.PI * 2 * i) / count + Math.random() * 0.35;
       const spd = 45 + Math.random() * 95;
