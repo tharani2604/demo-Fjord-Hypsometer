@@ -29,7 +29,7 @@
     VICTORY: 'VICTORY',
   };
 
-  const MAX_LEVEL = 2;
+  const MAX_LEVEL = 3;
 
   const state = {
     mode: GAME_STATES.TITLE,
@@ -732,7 +732,7 @@
     return Math.floor(elapsed / TEMP_PHASE_DURATION) % 2 === 0 ? 'EXPANSION' : 'CONTRACTION';
   }
   function getRequiredTempPhase() {
-    return state.level === 1 ? 'EXPANSION' : 'CONTRACTION';
+    return state.level === 2 ? 'CONTRACTION' : 'EXPANSION';
   }
 
   // --- Phase 06 & 07: Interactive Hypsometer Rig State ---
@@ -875,12 +875,12 @@
   function loadLevel(lvl) {
     state.level = lvl;
     state.elevation = 0;
-    state.elevationTarget = lvl === 1 ? 500 : 750;
-    state.temperature = lvl === 1 ? -18.4 : -24.0;
+    state.elevationTarget = lvl === 1 ? 500 : lvl === 2 ? 750 : 1000;
+    state.temperature = lvl === 1 ? -18.4 : lvl === 2 ? -24.0 : -28.5;
     state.tubeReadiness = 0;
     state.alignment = 0;
     state.elapsed = 0;
-    state.timeLimit = lvl === 1 ? 180 : 150;
+    state.timeLimit = lvl === 1 ? 180 : lvl === 2 ? 150 : 135;
     state.phase = 'INIT';
     state.failReason = '';
     rigState.heat = 15;
@@ -909,7 +909,7 @@
       tutorial.active = true;
       tutorial.skipped = false;
       tutorial.step = 0;
-    } else {
+    } else if (lvl === 2) {
       tutorial.active = false;
       shaftMarkers = [
         new ShaftMarker({ x: 0.34, y: 0.73, label: 'M1' }),
@@ -922,6 +922,20 @@
         new Iceberg({ x: 0.64, y: 0.72, radius: 20, driftAmp: 0.036, driftSpeed: 1.05, driftX: 2.8 }),
       ];
       exitGate = new ExitGate({ x: 0.80, y: 0.54 });
+    } else {
+      // Level 3 Challenge: 3 measurement points + 3 carefully timed predictable calving icebergs
+      tutorial.active = false;
+      shaftMarkers = [
+        new ShaftMarker({ x: 0.32, y: 0.56, label: 'M1' }),
+        new ShaftMarker({ x: 0.55, y: 0.78, label: 'M2' }),
+        new ShaftMarker({ x: 0.76, y: 0.58, label: 'M3' }),
+      ];
+      icebergs = [
+        new Iceberg({ x: 0.38, y: 0.64, radius: 19, driftAmp: 0.038, driftSpeed: 1.35, driftX: 0.0 }),
+        new Iceberg({ x: 0.54, y: 0.60, radius: 21, driftAmp: 0.04, driftSpeed: 1.4, driftX: 2.0 }),
+        new Iceberg({ x: 0.69, y: 0.72, radius: 20, driftAmp: 0.038, driftSpeed: 1.3, driftX: 4.0 }),
+      ];
+      exitGate = new ExitGate({ x: 0.80, y: 0.80 });
     }
     updateTutorialUI();
   }
