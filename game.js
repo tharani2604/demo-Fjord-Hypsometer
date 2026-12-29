@@ -608,13 +608,37 @@
     rigHint: document.getElementById('rigHint'),
   };
 
-  // --- Phase 06: Interactive Hypsometer Rig State ---
+  // --- Phase 06 & 07: Interactive Hypsometer Rig State ---
+  const TUBE_READY_MIN = 72;
+  const TUBE_READY_MAX = 88;
   const rigState = {
     open: false,
-    heat: 15,
+    heat: 15, // burner setting (0–100%)
     align: 20,
     measured: false,
+    tubeFeedback: 'Tube too cold — increase heat.',
   };
+
+  function isTubeInRange() {
+    return state.tubeReadiness >= TUBE_READY_MIN && state.tubeReadiness <= TUBE_READY_MAX;
+  }
+
+  function updateTubeHeating(dt) {
+    if (rigState.measured) return;
+    // Burner heat drives tube readiness over time; low heat cools back toward ambient (15%)
+    const targetTemp = Math.max(15, rigState.heat);
+    const rate = targetTemp > state.tubeReadiness ? 0.55 : 0.25;
+    state.tubeReadiness += (targetTemp - state.tubeReadiness) * Math.min(1, rate * dt * 2.2);
+    state.tubeReadiness = Math.max(0, Math.min(100, state.tubeReadiness));
+
+    if (state.tubeReadiness < TUBE_READY_MIN) {
+      rigState.tubeFeedback = 'Tube too cold — increase heat.';
+    } else if (state.tubeReadiness > TUBE_READY_MAX) {
+      rigState.tubeFeedback = 'Tube overheating — lower heat.';
+    } else {
+      rigState.tubeFeedback = 'Tube ready in target range!';
+    }
+  }
 
   function setRigPanelOpen(isOpen) {
     rigState.open = isOpen;
@@ -624,25 +648,25 @@
 
   function updateRigUI() {
     if (!hud.rigPanel) return;
-    const heat = rigState.heat;
+    const tubeVal = state.tubeReadiness;
     const align = rigState.align;
 
-    // Barometric tube level (0–100°C)
+    // Barometric tube level (0–100°C) driven by tubeReadiness over time
     if (hud.rigMercury) {
-      hud.rigMercury.style.height = `${Math.max(4, Math.min(96, heat))}%`;
-      hud.rigMercury.classList.toggle('is-boiling', heat >= 72 && heat <= 88);
-      hud.rigMercury.classList.toggle('is-overheat', heat > 88);
+      hud.rigMercury.style.height = `${Math.max(4, Math.min(96, tubeVal))}%`;
+      hud.rigMercury.classList.toggle('is-boiling', isTubeInRange());
+      hud.rigMercury.classList.toggle('is-overheat', tubeVal > TUBE_READY_MAX);
     }
-    if (hud.rigTempReadout) hud.rigTempReadout.textContent = `${Math.round(heat)}°C`;
+    if (hud.rigTempReadout) hud.rigTempReadout.textContent = `${Math.round(tubeVal)}°C`;
 
     // Heat / Tube status
-    const tubeBoiling = heat >= 72 && heat <= 88;
-    const tubeOver = heat > 88;
+    const tubeBoiling = isTubeInRange();
+    const tubeOver = tubeVal > TUBE_READY_MAX;
     if (hud.rigTubeStatus && hud.rigHeatStatus) {
       hud.rigTubeStatus.className = 'mini-status';
       hud.rigHeatStatus.className = 'mini-status';
       if (tubeBoiling) {
-        hud.rigTubeStatus.textContent = 'BOILING';
+        hud.rigTubeStatus.textContent = 'READY';
         hud.rigTubeStatus.classList.add('is-good');
         hud.rigHeatStatus.textContent = 'OPTIMAL';
         hud.rigHeatStatus.classList.add('is-good');
@@ -651,10 +675,10 @@
         hud.rigTubeStatus.classList.add('is-bad');
         hud.rigHeatStatus.textContent = 'TOO HIGH';
         hud.rigHeatStatus.classList.add('is-bad');
-      } else if (heat >= 40) {
+      } else if (tubeVal >= 40) {
         hud.rigTubeStatus.textContent = 'WARMING';
         hud.rigTubeStatus.classList.add('is-warn');
-        hud.rigHeatStatus.textContent = 'MEDIUM';
+        hud.rigHeatStatus.textContent = 'HEATING';
         hud.rigHeatStatus.classList.add('is-warn');
       } else {
         hud.rigTubeStatus.textContent = 'COLD';
@@ -694,12 +718,15 @@
         hud.rigMeasureStatus.classList.add('is-good');
         hud.rigMeasureBtn.disabled = false;
         hud.rigMeasureBtn.textContent = 'Take Measurement';
-        hud.rigHint.textContent = 'Tube boiling and level aligned. Ready to record!';
+        hud.rigHint.textContent = 'Tube ready (72–88%) and aligned. Ready to record!';
       } else {
-        hud.rigMeasureStatus.textContent = 'LOCKED';
+        hud.rigMeasureStatus.textContent = 'NOT READY';
+        hud.rigMeasureStatus.classList.add('is-warn');
         hud.rigMeasureBtn.disabled = true;
         hud.rigMeasureBtn.textContent = 'Take Measurement';
-        hud.rigHint.textContent = 'Stabilize tube heat (72–88%) & align level (42–58%).';
+        hud.rigHint.textContent = !tubeBoiling
+          ? rigState.tubeFeedback
+          : 'Align level inside green zone (42–58%).';
       }
     }
   }
@@ -1013,9 +1040,7 @@
     hud.rigCloseBtn?.addEventListener('click', () => setRigPanelOpen(false));
     hud.rigHeatSlider?.addEventListener('input', (e) => {
       rigState.heat = Number(e.target.value);
-      state.tubeReadiness = Math.round(rigState.heat);
       updateRigUI();
-      updateHUD();
     });
     hud.rigAlignSlider?.addEventListener('input', (e) => {
       rigState.align = Number(e.target.value);
@@ -1261,6 +1286,8 @@
     }
 
     for (const berg of icebergs) berg.update(time);
+    updateTubeHeating(dt);
+    if (rigState.open) updateRigUI();
     player.update(dt, keys, rig.getColliders());
 
     const px = player.x * width;
