@@ -574,6 +574,7 @@
   // --- HUD & Overlay DOM ---
   const hud = {
     level: document.getElementById('hudLevel'),
+    steps: document.getElementById('hudSteps'),
     elevationText: document.getElementById('hudElevationText'),
     elevationBar: document.getElementById('hudElevationBar'),
     temp: document.getElementById('hudTemp'),
@@ -878,14 +879,13 @@
       tutorial.active = false;
       shaftMarkers = [
         new ShaftMarker({ x: 0.34, y: 0.73, label: 'M1' }),
-        new ShaftMarker({ x: 0.48, y: 0.55, label: 'M2' }),
-        new ShaftMarker({ x: 0.74, y: 0.59, label: 'M3' }),
-        new ShaftMarker({ x: 0.62, y: 0.78, label: 'M4' }),
+        new ShaftMarker({ x: 0.50, y: 0.55, label: 'M2' }),
+        new ShaftMarker({ x: 0.74, y: 0.62, label: 'M3' }),
       ];
       icebergs = [
         new Iceberg({ x: 0.36, y: 0.62, radius: 20, driftAmp: 0.035, driftSpeed: 1.8, driftX: 0.4 }),
         new Iceberg({ x: 0.56, y: 0.66, radius: 22, driftAmp: 0.03, driftSpeed: 2.1, driftX: 1.7 }),
-        new Iceberg({ x: 0.70, y: 0.70, radius: 19, driftAmp: 0.025, driftSpeed: 1.9, driftX: 2.6 }),
+        new Iceberg({ x: 0.70, y: 0.72, radius: 19, driftAmp: 0.025, driftSpeed: 1.9, driftX: 2.6 }),
       ];
       exitGate = new ExitGate({ x: 0.80, y: 0.54 });
     }
@@ -1000,6 +1000,10 @@
     if (!hud.level) return;
     const elevPct = Math.min(100, (state.elevation / state.elevationTarget) * 100);
     hud.level.textContent = String(state.level);
+    if (hud.steps) {
+      const done = shaftMarkers.filter((m) => m.synced).length;
+      hud.steps.textContent = `${done} / ${shaftMarkers.length}`;
+    }
     hud.elevationText.textContent = `${Math.round(state.elevation)} / ${state.elevationTarget} m`;
     hud.elevationBar.style.width = `${elevPct.toFixed(1)}%`;
 
