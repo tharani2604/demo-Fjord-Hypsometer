@@ -1155,6 +1155,7 @@
       setMode(GAME_STATES.PLAYING);
       playTone(440, 0.1, 0.05);
     } else if (state.mode === GAME_STATES.VICTORY) {
+      state.score = 0;
       loadLevel(1);
       setMode(GAME_STATES.PLAYING);
       playTone(620, 0.12, 0.06);
@@ -1177,6 +1178,7 @@
       }
     });
     hud.btnRestart?.addEventListener('click', () => {
+      state.score = 0;
       loadLevel(1);
       setMode(GAME_STATES.PLAYING);
       playTone(400, 0.09, 0.05);
