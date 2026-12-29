@@ -3,11 +3,64 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>HTML5 Canvas Game</title>
+  <title>Arctic Fjord Expedition</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <canvas id="gameCanvas" aria-label="Game Canvas"></canvas>
+  <canvas id="gameCanvas" aria-label="Arctic Fjord Game Canvas"></canvas>
+
+  <!-- HUD Overlay -->
+  <div class="hud" aria-live="polite">
+    <header class="hud-top">
+      <div class="hud-panel hud-metrics">
+        <div class="metric">
+          <span class="label">Level</span>
+          <span class="value" id="hudLevel">1</span>
+        </div>
+        <div class="metric metric-wide">
+          <span class="label">Elevation <em id="hudElevationText">0 / 500 m</em></span>
+          <div class="bar"><div class="bar-fill bar-cyan" id="hudElevationBar"></div></div>
+        </div>
+        <div class="metric">
+          <span class="label">Temp</span>
+          <span class="value" id="hudTemp">-18.4°C</span>
+        </div>
+        <div class="metric">
+          <span class="label">Phase</span>
+          <span class="value value-cyan" id="hudPhase">INIT</span>
+        </div>
+      </div>
+
+      <div class="hud-panel hud-controls" role="group" aria-label="Game controls">
+        <button id="btnStart" type="button" class="btn btn-primary">Start</button>
+        <button id="btnPause" type="button" class="btn" disabled>Pause</button>
+        <button id="btnRestart" type="button" class="btn">Restart</button>
+        <button id="btnMute" type="button" class="btn" aria-pressed="false">Mute</button>
+      </div>
+    </header>
+
+    <footer class="hud-bottom">
+      <div class="hud-panel hud-systems">
+        <div class="metric metric-wide">
+          <span class="label">Tube Readiness <em id="hudTubeText">0%</em></span>
+          <div class="bar"><div class="bar-fill bar-emerald" id="hudTubeBar"></div></div>
+        </div>
+        <div class="metric metric-wide">
+          <span class="label">Alignment <em id="hudAlignText">0%</em></span>
+          <div class="bar"><div class="bar-fill bar-amber" id="hudAlignBar"></div></div>
+        </div>
+        <div class="metric">
+          <span class="label">Timer</span>
+          <span class="value mono" id="hudTimer">00:00</span>
+        </div>
+        <div class="metric">
+          <span class="label">Status</span>
+          <span class="value status-pill" id="hudStatus">READY</span>
+        </div>
+      </div>
+    </footer>
+  </div>
+
   <script src="game.js"></script>
 </body>
 </html>

@@ -19,6 +19,176 @@
   let time = 0;
   let lastTimestamp = 0;
 
+  // --- Phase 03: Game & HUD State ---
+  const state = {
+    running: false,
+    paused: false,
+    muted: false,
+    level: 1,
+    elevation: 0,
+    elevationTarget: 500,
+    temperature: -18.4,
+    phase: 'INIT',
+    tubeReadiness: 0,
+    alignment: 0,
+    elapsed: 0,
+    status: 'READY',
+  };
+
+  // HUD DOM elements
+  const hud = {
+    level: document.getElementById('hudLevel'),
+    elevationText: document.getElementById('hudElevationText'),
+    elevationBar: document.getElementById('hudElevationBar'),
+    temp: document.getElementById('hudTemp'),
+    phase: document.getElementById('hudPhase'),
+    tubeText: document.getElementById('hudTubeText'),
+    tubeBar: document.getElementById('hudTubeBar'),
+    alignText: document.getElementById('hudAlignText'),
+    alignBar: document.getElementById('hudAlignBar'),
+    timer: document.getElementById('hudTimer'),
+    status: document.getElementById('hudStatus'),
+    btnStart: document.getElementById('btnStart'),
+    btnPause: document.getElementById('btnPause'),
+    btnRestart: document.getElementById('btnRestart'),
+    btnMute: document.getElementById('btnMute'),
+  };
+
+  // Optional subtle Web Audio feedback (respects Mute)
+  let audioCtx = null;
+  function playTone(freq, duration = 0.08, gainVal = 0.05) {
+    if (state.muted) return;
+    try {
+      const AudioContextCls = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextCls) return;
+      if (!audioCtx) audioCtx = new AudioContextCls();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    } catch {
+      // Ignore audio errors on restricted environments
+    }
+  }
+
+  function formatTime(seconds) {
+    const total = Math.max(0, Math.floor(seconds));
+    const mins = String(Math.floor(total / 60)).padStart(2, '0');
+    const secs = String(total % 60).padStart(2, '0');
+    return `${mins}:${secs}`;
+  }
+
+  function updateHUD() {
+    if (!hud.level) return;
+
+    const elevPct = Math.min(100, (state.elevation / state.elevationTarget) * 100);
+    hud.level.textContent = String(state.level);
+    hud.elevationText.textContent = `${Math.round(state.elevation)} / ${state.elevationTarget} m`;
+    hud.elevationBar.style.width = `${elevPct.toFixed(1)}%`;
+
+    hud.temp.textContent = `${state.temperature.toFixed(1)}°C`;
+    hud.phase.textContent = state.phase;
+
+    const tubePct = Math.min(100, Math.max(0, state.tubeReadiness));
+    hud.tubeText.textContent = `${Math.round(tubePct)}%`;
+    hud.tubeBar.style.width = `${tubePct.toFixed(1)}%`;
+
+    const alignPct = Math.min(100, Math.max(0, state.alignment));
+    hud.alignText.textContent = `${Math.round(alignPct)}%`;
+    hud.alignBar.style.width = `${alignPct.toFixed(1)}%`;
+
+    hud.timer.textContent = formatTime(state.elapsed);
+    hud.status.textContent = state.status;
+    hud.status.classList.toggle('is-paused', state.paused);
+    hud.status.classList.toggle('is-complete', state.status === 'READY TO LAUNCH');
+
+    hud.btnStart.disabled = state.running && !state.paused;
+    hud.btnStart.textContent = state.paused ? 'Resume' : 'Start';
+    hud.btnPause.disabled = !state.running || state.paused;
+    hud.btnMute.setAttribute('aria-pressed', String(state.muted));
+    hud.btnMute.textContent = state.muted ? 'Unmute' : 'Mute';
+  }
+
+  function startGame() {
+    if (!state.running) {
+      state.running = true;
+      state.paused = false;
+      state.phase = 'ACTIVE';
+      state.status = 'RUNNING';
+      playTone(520, 0.1, 0.06);
+    } else if (state.paused) {
+      state.paused = false;
+      state.status = 'RUNNING';
+      playTone(480, 0.08, 0.05);
+    }
+    updateHUD();
+  }
+
+  function pauseGame() {
+    if (!state.running || state.paused) return;
+    state.paused = true;
+    state.status = 'PAUSED';
+    playTone(300, 0.09, 0.05);
+    updateHUD();
+  }
+
+  function restartGame() {
+    state.running = false;
+    state.paused = false;
+    state.level = 1;
+    state.elevation = 0;
+    state.temperature = -18.4;
+    state.phase = 'INIT';
+    state.tubeReadiness = 0;
+    state.alignment = 0;
+    state.elapsed = 0;
+    state.status = 'READY';
+    playTone(400, 0.09, 0.05);
+    updateHUD();
+  }
+
+  function toggleMute() {
+    state.muted = !state.muted;
+    if (!state.muted) playTone(620, 0.07, 0.04);
+    updateHUD();
+  }
+
+  function bindControls() {
+    hud.btnStart?.addEventListener('click', startGame);
+    hud.btnPause?.addEventListener('click', pauseGame);
+    hud.btnRestart?.addEventListener('click', restartGame);
+    hud.btnMute?.addEventListener('click', toggleMute);
+  }
+
+  function updateSimulation(dt) {
+    if (!state.running || state.paused) return;
+
+    state.elapsed += dt;
+    state.elevation = Math.min(state.elevationTarget, state.elevation + dt * 22);
+    state.tubeReadiness = Math.min(100, state.tubeReadiness + dt * 12);
+    state.alignment = Math.min(100, state.alignment + dt * 9.5);
+    state.temperature = -18.4 - (state.elevation / state.elevationTarget) * 4.2 + Math.sin(time * 1.4) * 0.25;
+
+    if (state.tubeReadiness >= 100 && state.alignment >= 100) {
+      state.phase = 'CALIBRATED';
+      state.status = 'READY TO LAUNCH';
+    } else if (state.elevation >= state.elevationTarget * 0.5) {
+      state.phase = 'ASCENT';
+    } else {
+      state.phase = 'ACTIVE';
+    }
+
+    updateHUD();
+  }
+
   // Snowflakes pool
   const SNOW_COUNT = 120;
   const snowflakes = [];
@@ -656,7 +826,11 @@
     if (!lastTimestamp) lastTimestamp = timestamp;
     const dt = Math.min((timestamp - lastTimestamp) / 1000, 0.05);
     lastTimestamp = timestamp;
-    time += dt;
+
+    if (!state.paused) {
+      time += dt;
+      updateSimulation(dt);
+    }
 
     drawSky();
     drawDistantPeaks();
@@ -667,14 +841,16 @@
     drawHazards();
     drawMarkers();
     drawPlayer();
-    drawFog(dt);
-    updateAndDrawSnow(dt);
+    drawFog(state.paused ? 0 : dt);
+    updateAndDrawSnow(state.paused ? 0 : dt);
 
     requestAnimationFrame(frame);
   }
 
   window.addEventListener('resize', resize);
   resize();
-  console.info('Phase 02: Arctic fjord environment initialized.');
+  bindControls();
+  updateHUD();
+  console.info('Phase 03: Scene, HUD, and controls initialized.');
   requestAnimationFrame(frame);
 })();
