@@ -729,13 +729,14 @@
         hud.rigMeasureStatus.textContent = 'READY';
         hud.rigMeasureStatus.classList.add('is-good');
         hud.rigMeasureBtn.disabled = false;
-        hud.rigMeasureBtn.textContent = 'Take Measurement';
+        hud.rigMeasureBtn.textContent = 'Record Elevation Step';
         hud.rigHint.textContent = `${requiredPhase} active, tube ready & aligned!`;
       } else {
         hud.rigMeasureStatus.textContent = 'NOT READY';
         hud.rigMeasureStatus.classList.add('is-warn');
-        hud.rigMeasureBtn.disabled = true;
-        hud.rigMeasureBtn.textContent = 'Take Measurement';
+        // Keep button clickable so players get explicit error feedback if they try early
+        hud.rigMeasureBtn.disabled = false;
+        hud.rigMeasureBtn.textContent = 'Record Elevation Step';
         hud.rigHint.textContent = !tubeBoiling
           ? rigState.tubeFeedback
           : !isAligned
@@ -1065,14 +1066,51 @@
     });
     hud.rigMeasureBtn?.addEventListener('click', () => {
       if (rigState.measured) return;
-      rigState.measured = true;
-      state.elevation = state.elevationTarget;
-      state.tubeReadiness = 100;
-      state.alignment = 100;
-      state.phase = 'MEASURED';
-      lastInteractMsg = 'Hypsometer Reading Recorded!';
-      lastInteractTimer = 2.0;
-      playTone(880, 0.18, 0.07);
+
+      const tubeReady = isTubeInRange();
+      const aligned = rigState.align >= 42 && rigState.align <= 58;
+      const requiredPhase = getRequiredTempPhase();
+      const phaseOk = state.phase === requiredPhase;
+
+      if (!tubeReady || !aligned || !phaseOk) {
+        const issues = [];
+        if (!tubeReady) issues.push('Tube not ready (72–88%)');
+        if (!phaseOk) issues.push(`Need ${requiredPhase} phase`);
+        if (!aligned) issues.push('Alignment off (42–58%)');
+        const msg = `Error: ${issues.join(' · ')}`;
+        if (hud.rigHint) hud.rigHint.textContent = msg;
+        if (hud.rigMeasureStatus) {
+          hud.rigMeasureStatus.className = 'mini-status is-bad';
+          hud.rigMeasureStatus.textContent = 'ERROR';
+        }
+        lastInteractMsg = msg;
+        lastInteractTimer = 2.2;
+        playTone(190, 0.18, 0.08);
+        return;
+      }
+
+      // Record an elevation step & sync the next shaft marker
+      const nextMarker = shaftMarkers.find((m) => !m.synced);
+      if (nextMarker) nextMarker.sync();
+
+      const syncedCount = shaftMarkers.filter((m) => m.synced).length;
+      const frac = syncedCount / Math.max(1, shaftMarkers.length);
+      state.elevation = Math.min(state.elevationTarget, Math.round(state.elevationTarget * frac));
+      state.alignment = Math.round(frac * 100);
+      lastInteractMsg = nextMarker
+        ? `Success: Recorded ${nextMarker.label} (${state.elevation} m)`
+        : `Success: Calibration Complete (${state.elevation} m)`;
+      lastInteractTimer = 2.2;
+      if (hud.rigHint) hud.rigHint.textContent = lastInteractMsg;
+
+      if (syncedCount === shaftMarkers.length) {
+        rigState.measured = true;
+        exitGate.unlocked = true;
+        state.phase = 'EXIT OPEN';
+        playTone(920, 0.24, 0.08);
+      } else {
+        playTone(760, 0.15, 0.07);
+      }
       updateRigUI();
       updateHUD();
     });
