@@ -606,7 +606,90 @@
     rigMeasureStatus: document.getElementById('rigMeasureStatus'),
     rigMeasureBtn: document.getElementById('rigMeasureBtn'),
     rigHint: document.getElementById('rigHint'),
+    tutorialBanner: document.getElementById('tutorialBanner'),
+    tutorialStep: document.getElementById('tutorialStep'),
+    tutorialText: document.getElementById('tutorialText'),
+    btnSkipTutorial: document.getElementById('btnSkipTutorial'),
   };
+
+  // --- Phase 10: Level 1 Guided Tutorial ---
+  const TUTORIAL_STEPS = [
+    { label: 'STEP 1/7', text: 'Move with WASD or Arrow keys.' },
+    { label: 'STEP 2/7', text: 'Walk to the Research Rig and press E / Click to interact.' },
+    { label: 'STEP 3/7', text: 'Heat the tube into the green boiling range (72–88%).' },
+    { label: 'STEP 4/7', text: 'Check the HUD Phase: wait for EXPANSION phase.' },
+    { label: 'STEP 5/7', text: 'Center the Alignment Guide inside the green zone (42–58%).' },
+    { label: 'STEP 6/7', text: 'Click "Record Elevation Step" to complete the measurement.' },
+    { label: 'STEP 7/7', text: 'Walk into the green EXIT gate to clear Level 1!' },
+  ];
+
+  const tutorial = {
+    active: false,
+    skipped: false,
+    step: 0,
+    moved: false,
+  };
+
+  function updateTutorialUI() {
+    if (!hud.tutorialBanner) return;
+    if (!tutorial.active || tutorial.skipped || state.mode !== GAME_STATES.PLAYING) {
+      hud.tutorialBanner.classList.add('is-hidden');
+      return;
+    }
+    hud.tutorialBanner.classList.remove('is-hidden');
+    const info = TUTORIAL_STEPS[Math.min(tutorial.step, TUTORIAL_STEPS.length - 1)];
+    if (hud.tutorialStep) hud.tutorialStep.textContent = info.label;
+    if (hud.tutorialText) hud.tutorialText.textContent = info.text;
+  }
+
+  function updateTutorial() {
+    if (!tutorial.active || tutorial.skipped || state.mode !== GAME_STATES.PLAYING) {
+      updateTutorialUI();
+      return;
+    }
+
+    if (tutorial.step === 0 && (player.moving || Math.hypot(player.x - player.startX, player.y - player.startY) > 0.03)) {
+      tutorial.step = 1;
+      playTone(540, 0.07, 0.04);
+    } else if (tutorial.step === 1 && rigState.open) {
+      tutorial.step = 2;
+      playTone(580, 0.07, 0.04);
+    } else if (tutorial.step === 2 && isTubeInRange()) {
+      tutorial.step = 3;
+      playTone(620, 0.07, 0.04);
+    } else if (tutorial.step === 3 && state.phase === 'EXPANSION') {
+      tutorial.step = 4;
+      playTone(660, 0.07, 0.04);
+    } else if (tutorial.step === 4 && rigState.align >= 42 && rigState.align <= 58) {
+      tutorial.step = 5;
+      playTone(700, 0.07, 0.04);
+    } else if (tutorial.step === 5 && rigState.measured) {
+      tutorial.step = 6;
+      playTone(780, 0.1, 0.05);
+    }
+    updateTutorialUI();
+  }
+
+  function drawTutorialHighlight() {
+    if (!tutorial.active || tutorial.skipped || state.mode !== GAME_STATES.PLAYING) return;
+    let target = null;
+    if (tutorial.step === 1) {
+      const b = rig.getBeaconPos();
+      target = { x: b.x, y: b.y - 16, r: 42 };
+    } else if (tutorial.step === 6 && exitGate) {
+      target = { x: width * exitGate.x, y: height * exitGate.y, r: exitGate.radius + 14 };
+    }
+    if (!target) return;
+
+    const pulse = 0.5 + 0.5 * Math.sin(time * 5.2);
+    ctx.save();
+    ctx.strokeStyle = `rgba(103, 232, 249, ${(0.55 + pulse * 0.4).toFixed(3)})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(target.x, target.y, target.r + pulse * 8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
 
   // --- Phase 08: Predictable Temperature Phases ---
   const TEMP_PHASE_DURATION = 12; // seconds per phase
@@ -762,7 +845,7 @@
     state.tubeReadiness = 0;
     state.alignment = 0;
     state.elapsed = 0;
-    state.timeLimit = lvl === 1 ? 90 : 75;
+    state.timeLimit = lvl === 1 ? 120 : 90;
     state.phase = 'INIT';
     state.failReason = '';
     rigState.heat = 15;
@@ -782,17 +865,17 @@
     ];
 
     if (lvl === 1) {
+      // Calm Level 1 Tutorial: 1 rig, 1 measurement marker, NO moving iceberg hazards
       shaftMarkers = [
         new ShaftMarker({ x: 0.46, y: 0.555, label: 'M1' }),
-        new ShaftMarker({ x: 0.74, y: 0.605, label: 'M2' }),
-        new ShaftMarker({ x: 0.64, y: 0.76, label: 'M3' }),
       ];
-      icebergs = [
-        new Iceberg({ x: 0.37, y: 0.66, radius: 19, driftAmp: 0.015, driftSpeed: 1.2, driftX: 0 }),
-        new Iceberg({ x: 0.58, y: 0.69, radius: 22, driftAmp: 0.02, driftSpeed: 1.5, driftX: 1.2 }),
-      ];
+      icebergs = [];
       exitGate = new ExitGate({ x: 0.78, y: 0.80 });
+      tutorial.active = true;
+      tutorial.skipped = false;
+      tutorial.step = 0;
     } else {
+      tutorial.active = false;
       shaftMarkers = [
         new ShaftMarker({ x: 0.34, y: 0.73, label: 'M1' }),
         new ShaftMarker({ x: 0.48, y: 0.55, label: 'M2' }),
@@ -806,6 +889,7 @@
       ];
       exitGate = new ExitGate({ x: 0.80, y: 0.54 });
     }
+    updateTutorialUI();
   }
 
   // --- Audio ---
@@ -895,8 +979,10 @@
     } else if (state.mode === GAME_STATES.LEVEL_COMPLETE) {
       hud.overlayBadge.textContent = `LEVEL ${state.level} COMPLETE`;
       hud.overlayTitle.textContent = 'Sector Cleared';
-      hud.overlayDesc.textContent = `All shaft markers synced in ${formatTime(state.elapsed)}. Proceed to Level ${state.level + 1}.`;
-      hud.overlayPrimaryBtn.textContent = 'Next Level';
+      hud.overlayDesc.textContent = `Elevation step recorded and exit reached in ${formatTime(state.elapsed)}. Ready for Level ${state.level + 1}?`;
+      hud.overlayPrimaryBtn.textContent = `Continue to Level ${state.level + 1}`;
+      hud.overlaySecondaryBtn.hidden = false;
+      hud.overlaySecondaryBtn.textContent = 'Retry';
     } else if (state.mode === GAME_STATES.GAME_OVER) {
       hud.overlayBadge.textContent = 'MISSION FAILED';
       hud.overlayTitle.textContent = 'Game Over';
@@ -1053,6 +1139,11 @@
 
     // Hypsometer Rig UI controls
     hud.rigCloseBtn?.addEventListener('click', () => setRigPanelOpen(false));
+    hud.btnSkipTutorial?.addEventListener('click', () => {
+      tutorial.skipped = true;
+      updateTutorialUI();
+      playTone(420, 0.07, 0.04);
+    });
     hud.rigHeatSlider?.addEventListener('input', (e) => {
       rigState.heat = Number(e.target.value);
       updateRigUI();
@@ -1341,6 +1432,7 @@
 
     for (const berg of icebergs) berg.update(time);
     updateTubeHeating(dt);
+    updateTutorial();
     if (rigState.open) updateRigUI();
     player.update(dt, keys, rig.getColliders());
 
@@ -1430,6 +1522,7 @@
     for (let i = 0; i < icebergs.length; i++) icebergs[i].draw(ctx, time, i);
     for (let i = 0; i < shaftMarkers.length; i++) shaftMarkers[i].draw(ctx, time, i);
     if (exitGate) exitGate.draw(ctx, time);
+    drawTutorialHighlight();
     player.draw(ctx, time, getNearbyInteractable(), lastInteractMsg, lastInteractTimer);
     drawFog(isPaused ? 0 : dt);
     updateAndDrawSnow(isPaused ? 0 : dt);
