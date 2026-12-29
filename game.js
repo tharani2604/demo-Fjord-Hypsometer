@@ -43,6 +43,7 @@
     alignment: 0,
     elapsed: 0,
     timeLimit: 90,
+    score: 0,
     status: 'READY',
     failReason: '',
   };
@@ -609,6 +610,7 @@
   const hud = {
     level: document.getElementById('hudLevel'),
     steps: document.getElementById('hudSteps'),
+    score: document.getElementById('hudScore'),
     elevationText: document.getElementById('hudElevationText'),
     elevationBar: document.getElementById('hudElevationBar'),
     temp: document.getElementById('hudTemp'),
@@ -1027,7 +1029,7 @@
     } else if (state.mode === GAME_STATES.LEVEL_COMPLETE) {
       hud.overlayBadge.textContent = `LEVEL ${state.level} COMPLETE`;
       hud.overlayTitle.textContent = 'Sector Cleared';
-      hud.overlayDesc.textContent = `All shaft markers synced in ${formatTime(state.elapsed)}. Ready for Level ${state.level + 1}!`;
+      hud.overlayDesc.textContent = `Completed in ${formatTime(state.elapsed)} · Score: ${state.score}. Ready for Level ${state.level + 1}!`;
       hud.overlayPrimaryBtn.textContent = `Continue to Level ${state.level + 1}`;
       hud.overlaySecondaryBtn.hidden = false;
       hud.overlaySecondaryBtn.textContent = `Retry Level ${state.level}`;
@@ -1039,7 +1041,7 @@
     } else if (state.mode === GAME_STATES.VICTORY) {
       hud.overlayBadge.textContent = 'EXPEDITION COMPLETE';
       hud.overlayTitle.textContent = 'Victory!';
-      hud.overlayDesc.textContent = 'All arctic sectors calibrated and secured. Great work!';
+      hud.overlayDesc.textContent = `All 3 arctic sectors secured! Final Score: ${state.score}.`;
       hud.overlayPrimaryBtn.textContent = 'Play Again';
     }
   }
@@ -1052,6 +1054,7 @@
       const done = shaftMarkers.filter((m) => m.synced).length;
       hud.steps.textContent = `${done} / ${shaftMarkers.length}`;
     }
+    if (hud.score) hud.score.textContent = String(state.score);
     hud.elevationText.textContent = `${Math.round(state.elevation)} / ${state.elevationTarget} m`;
     hud.elevationBar.style.width = `${elevPct.toFixed(1)}%`;
 
@@ -1240,6 +1243,7 @@
       const frac = syncedCount / Math.max(1, shaftMarkers.length);
       state.elevation = Math.min(state.elevationTarget, Math.round(state.elevationTarget * frac));
       state.alignment = Math.round(frac * 100);
+      state.score += 150;
       lastInteractMsg = nextMarker
         ? `Success: Recorded ${nextMarker.label} (${state.elevation} m)`
         : `Success: Calibration Complete (${state.elevation} m)`;
