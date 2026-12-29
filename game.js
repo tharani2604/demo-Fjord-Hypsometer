@@ -845,7 +845,7 @@
     state.tubeReadiness = 0;
     state.alignment = 0;
     state.elapsed = 0;
-    state.timeLimit = lvl === 1 ? 120 : 90;
+    state.timeLimit = lvl === 1 ? 180 : 150;
     state.phase = 'INIT';
     state.failReason = '';
     rigState.heat = 15;
@@ -979,10 +979,10 @@
     } else if (state.mode === GAME_STATES.LEVEL_COMPLETE) {
       hud.overlayBadge.textContent = `LEVEL ${state.level} COMPLETE`;
       hud.overlayTitle.textContent = 'Sector Cleared';
-      hud.overlayDesc.textContent = `Elevation step recorded and exit reached in ${formatTime(state.elapsed)}. Ready for Level ${state.level + 1}?`;
+      hud.overlayDesc.textContent = `All shaft markers synced in ${formatTime(state.elapsed)}. Ready for Level ${state.level + 1}!`;
       hud.overlayPrimaryBtn.textContent = `Continue to Level ${state.level + 1}`;
       hud.overlaySecondaryBtn.hidden = false;
-      hud.overlaySecondaryBtn.textContent = 'Retry';
+      hud.overlaySecondaryBtn.textContent = `Retry Level ${state.level}`;
     } else if (state.mode === GAME_STATES.GAME_OVER) {
       hud.overlayBadge.textContent = 'MISSION FAILED';
       hud.overlayTitle.textContent = 'Game Over';
